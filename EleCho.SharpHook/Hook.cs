@@ -124,11 +124,11 @@ public static unsafe class Hook
         }
     }
 
-    public static bool ReplaceMethod(MethodBase rawMethod, MethodBase hookMethod, MethodBase originalMethod)
+    public static bool ReplaceMethod(MethodBase targetMethod, MethodBase hookMethod, MethodBase originalMethod)
     {
         ThrowIfNotInitialized();
 
-        RuntimeHelpers.PrepareMethod(rawMethod.MethodHandle);
+        RuntimeHelpers.PrepareMethod(targetMethod.MethodHandle);
         RuntimeHelpers.PrepareMethod(hookMethod.MethodHandle);
         RuntimeHelpers.PrepareMethod(originalMethod.MethodHandle);
 
@@ -137,50 +137,50 @@ public static unsafe class Hook
             _clrRuntime.DataTarget.DataReader.FlushCachedData();
             _clrRuntime.FlushCachedData();
 
-            var rawClrMethod = _clrRuntime.GetMethodByHandle((ulong)rawMethod.MethodHandle.Value);
+            var targetClrMethod = _clrRuntime.GetMethodByHandle((ulong)targetMethod.MethodHandle.Value);
             var hookClrMethod = _clrRuntime.GetMethodByHandle((ulong)hookMethod.MethodHandle.Value);
             var originalClrMethod = _clrRuntime.GetMethodByHandle((ulong)originalMethod.MethodHandle.Value);
 
-            if (rawClrMethod is null || hookClrMethod is null || originalClrMethod is null)
+            if (targetClrMethod is null || hookClrMethod is null || originalClrMethod is null)
             {
                 return false;
             }
-            if (rawClrMethod.CompilationType == MethodCompilationType.None || hookClrMethod.CompilationType == MethodCompilationType.None || originalClrMethod.CompilationType == MethodCompilationType.None)
+            if (targetClrMethod.CompilationType == MethodCompilationType.None || hookClrMethod.CompilationType == MethodCompilationType.None || originalClrMethod.CompilationType == MethodCompilationType.None)
             {
                 return false;
             }
-            if (rawClrMethod.NativeCode == 0 || hookClrMethod.NativeCode == 0 || originalClrMethod.NativeCode == 0 || 
-                rawClrMethod.NativeCode == 0xFFFFFFFFFFFFFFFF || hookClrMethod.NativeCode == 0xFFFFFFFFFFFFFFFF || originalClrMethod.NativeCode == 0xFFFFFFFFFFFFFFFF)
+            if (targetClrMethod.NativeCode == 0 || hookClrMethod.NativeCode == 0 || originalClrMethod.NativeCode == 0 || 
+                targetClrMethod.NativeCode == 0xFFFFFFFFFFFFFFFF || hookClrMethod.NativeCode == 0xFFFFFFFFFFFFFFFF || originalClrMethod.NativeCode == 0xFFFFFFFFFFFFFFFF)
             {
                 return false;
             }
-            if (rawClrMethod.HotColdInfo.HotSize == 0 || hookClrMethod.HotColdInfo.HotSize == 0 || originalClrMethod.HotColdInfo.HotSize == 0)
+            if (targetClrMethod.HotColdInfo.HotSize == 0 || hookClrMethod.HotColdInfo.HotSize == 0 || originalClrMethod.HotColdInfo.HotSize == 0)
             {
                 return false;
             }
 
-            // raw -> hook -> out rawOriginalPtr
-            // origianl -> rawOriginalPtr -> out _
-            MH_CreateHook((nint)rawClrMethod.NativeCode, (nint)hookClrMethod.NativeCode, out var rawOriginalPtr);
-            if (rawOriginalPtr == 0)
+            // target -> hook -> out targetOriginalPtr
+            // origianl -> targetOriginalPtr -> out _
+            MH_CreateHook((nint)targetClrMethod.NativeCode, (nint)hookClrMethod.NativeCode, out var targetOriginalPtr);
+            if (targetOriginalPtr == 0)
             {
                 return false;
             }
-            MH_CreateHook((nint)originalClrMethod.NativeCode, rawOriginalPtr, out var originalOriginalPtr);
+            MH_CreateHook((nint)originalClrMethod.NativeCode, targetOriginalPtr, out var originalOriginalPtr);
             if (originalOriginalPtr == 0)
             {
-                MH_RemoveHook((nint)rawClrMethod.NativeCode);
+                MH_RemoveHook((nint)targetClrMethod.NativeCode);
                 return false;
             }
 
-            MH_EnableHook((nint)rawClrMethod.NativeCode);
+            MH_EnableHook((nint)targetClrMethod.NativeCode);
             MH_EnableHook((nint)originalClrMethod.NativeCode);
 
-            _hookList.Add(rawMethod, new HookInfo(
-                RawMethod: rawMethod,
+            _hookList.Add(targetMethod, new HookInfo(
+                TargetMethod: targetMethod,
                 HookMethod: hookMethod,
                 OriginalMethod: originalMethod,
-                RawMethodNativeCodePointer: (nint)rawClrMethod.NativeCode,
+                TargetMethodNativeCodePointer: (nint)targetClrMethod.NativeCode,
                 HookMethodNativeCodePointer: (nint)hookClrMethod.NativeCode,
                 OriginalMethodNativeCodePointer: (nint)originalClrMethod.NativeCode
             ));
@@ -189,24 +189,24 @@ public static unsafe class Hook
         return true;
     }
 
-    public static bool RestoreMethod(MethodBase rawMethod)
+    public static bool RestoreMethod(MethodBase targetMethod)
     {
         ThrowIfNotInitialized();
         lock (_lock)
         {
 #if NETCOREAPP2_0_OR_GREATER
-            if (_hookList.Remove(rawMethod, out var hookInfo))
+            if (_hookList.Remove(targetMethod, out var hookInfo))
             {
-                MH_RemoveHook(hookInfo.RawMethodNativeCodePointer);
+                MH_RemoveHook(hookInfo.TargetMethodNativeCodePointer);
                 MH_RemoveHook(hookInfo.OriginalMethodNativeCodePointer);
                 return true;
             }
 #else
-            if (_hookList.TryGetValue(rawMethod, out var hookInfo))
+            if (_hookList.TryGetValue(targetMethod, out var hookInfo))
             {
-                MH_RemoveHook!(hookInfo.RawMethodNativeCodePointer);
+                MH_RemoveHook!(hookInfo.TargetMethodNativeCodePointer);
                 MH_RemoveHook!(hookInfo.OriginalMethodNativeCodePointer);
-                _hookList.Remove(rawMethod);
+                _hookList.Remove(targetMethod);
                 return true;
             }
 #endif
@@ -216,4 +216,4 @@ public static unsafe class Hook
     }
 }
 
-internal record HookInfo(MethodBase RawMethod, MethodBase HookMethod, MethodBase OriginalMethod, nint RawMethodNativeCodePointer, nint HookMethodNativeCodePointer, nint OriginalMethodNativeCodePointer);
+internal record HookInfo(MethodBase TargetMethod, MethodBase HookMethod, MethodBase OriginalMethod, nint TargetMethodNativeCodePointer, nint HookMethodNativeCodePointer, nint OriginalMethodNativeCodePointer);
