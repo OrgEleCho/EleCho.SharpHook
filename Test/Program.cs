@@ -33,28 +33,16 @@ public static class MyClassHook
 {
     public static int OriginalSum(MyClass @this, int a, int b) => throw null!;
 
-    public static int HookSum(MyClass @this, int a, int b)
-    {
-        return OriginalSum(@this, a, b) + a * b;
-    }
+    public static int HookSum(MyClass @this, int a, int b) => OriginalSum(@this, a, b) + a * b;
 
     public static int OriginalCtor(MyClass @this) => throw null!;
 
-    public static void HookCtor(MyClass @this)
-    {
-        Console.WriteLine("Hook Ctor");
-    }
+    public static void HookCtor(MyClass @this) => Console.WriteLine("Hook Ctor");
 }
 
 public class MyClass
 {
-    public MyClass()
-    {
-        Console.WriteLine("Original Ctor");
-    }
+    public MyClass() => Console.WriteLine("Original Ctor");
 
-    public int Sum(int a, int b)
-    {
-        return a + b;
-    }
+    public int Sum(int a, int b) => a + b;
 }
